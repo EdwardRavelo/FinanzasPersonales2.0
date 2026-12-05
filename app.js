@@ -15,6 +15,10 @@ let mesComparacion   = null;
 // se resetea al cambiar de mes: es una preferencia de lectura, no una
 // elección atada a un mes. Se recuerda entre visitas.
 let modoRitmo        = leerModoRitmo();
+// Qué mide el gráfico "Ritmo por Ciclo": 'dia' = cada ciclo a la misma altura
+// que el actual, 'total' = cada mes completo. Es independiente de modoRitmo
+// (el panel de ritmo de arriba) y también se recuerda entre visitas.
+let vistaRitmo       = leerVistaRitmo();
 let chartTorta       = null;
 let chartTop         = null;
 let chartEvo         = null;
@@ -1028,7 +1032,7 @@ function construirChartRitmo(canvasId, rh, { compacto = false } = {}) {
         data: {
             labels,
             datasets: [{
-                label: `Consumo a día ${dia}`,
+                label: rh.completo ? 'Consumo del mes' : `Consumo a día ${dia}`,
                 data: valores,
                 backgroundColor: colores,
                 borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
@@ -1052,7 +1056,9 @@ function construirChartRitmo(canvasId, rh, { compacto = false } = {}) {
                         label: item  => ` ${formatARS(item.raw)}`,
                         afterLabel: item => {
                             const m = meses[item.dataIndex];
-                            if (m.esActivo)       return '  ← mes que estás mirando';
+                            if (m.esActivo)       return rh.completo && rh.enCurso
+                                ? `  ← mes que estás mirando (va por el día ${dia})`
+                                : '  ← mes que estás mirando';
                             if (m.pct === null)   return '  sin base para comparar';
                             const signo = m.delta < 0 ? 'menos' : 'más';
                             return `  ahora gastás ${formatARS(Math.abs(m.delta))} ${signo} (${formatPct(Math.abs(m.pct))})`;
@@ -1093,6 +1099,7 @@ function construirChartRitmo(canvasId, rh, { compacto = false } = {}) {
 // completa, y el botón del panel lleva ahí.
 function dibujarEvolucionPanel(rh) {
     if (chartEvo) { chartEvo.destroy(); chartEvo = null; }
+    marcarVistaRitmo();
 
     const nota = document.getElementById('evo-panel-nota');
     if (!rh || !rh.meses?.length) {
@@ -1100,14 +1107,53 @@ function dibujarEvolucionPanel(rh) {
         return;
     }
 
+    const v = ritmoEnVista(rh, vistaRitmo);
     if (nota) {
-        nota.textContent = rh.enCurso
-            ? `día ${rh.dia} de ${rh.diasCiclo}`
-            : `ciclo completo`;
+        nota.textContent = v.completo
+            ? (rh.enCurso ? `el actual va por el día ${rh.dia}` : '')
+            : (rh.enCurso ? `día ${rh.dia} de ${rh.diasCiclo}` : 'ciclo completo');
     }
 
     chartEvo = construirChartRitmo('grafico-evolucion',
-        { ...rh, meses: rh.meses.slice(-6) }, { compacto: true });
+        { ...v, meses: v.meses.slice(-6) }, { compacto: true });
+}
+
+// El histórico trae las dos medidas; esto arma la que se va a dibujar con la
+// misma forma (total / delta / pct por mes, y la base del mes activo), así el
+// gráfico y la tabla no necesitan saber cuál es. Un payload sin los campos
+// completos cae en la vista al mismo día en lugar de dibujar ceros.
+function ritmoEnVista(rh, vista) {
+    if (vista !== 'total' || rh.baseCompleto === undefined) return { ...rh, completo: false };
+    return {
+        ...rh,
+        completo: true,
+        base:     rh.baseCompleto,
+        meses:    rh.meses.map(m => ({
+            ...m,
+            total: m.totalCompleto,
+            delta: m.deltaCompleto,
+            pct:   m.pctCompleto,
+        })),
+    };
+}
+
+// Conmutador del panel: un click cambia de gráfico sin volver a consultar,
+// las dos series ya vinieron en el payload.
+function cambiarVistaRitmo(vista) {
+    if (vista === vistaRitmo) return;
+    vistaRitmo = vista;
+    try { localStorage.setItem('vistaRitmo', vista); } catch (_) { /* sin storage: vale para esta visita */ }
+    if (datosActuales) dibujarEvolucionPanel(datosActuales.ritmoHistorico);
+}
+
+function marcarVistaRitmo() {
+    document.getElementById('evo-vista-dia')?.setAttribute('aria-pressed',   String(vistaRitmo === 'dia'));
+    document.getElementById('evo-vista-total')?.setAttribute('aria-pressed', String(vistaRitmo === 'total'));
+}
+
+function leerVistaRitmo() {
+    try { return localStorage.getItem('vistaRitmo') === 'total' ? 'total' : 'dia'; }
+    catch (_) { return 'dia'; }
 }
 
 // ----------------------------------------------------------------
@@ -1128,6 +1174,9 @@ function abrirEvolucion() {
     const modal = document.getElementById('modal-evolucion');
     if (!modal || !datosActuales) return;
     modal.style.display = 'flex';
+    // Abre en la misma vista que tiene el panel desde el que se llegó.
+    vistaEvolucion = vistaRitmo === 'total' ? 'total' : 'ritmo';
+    marcarVistaEvolucion();
     renderVistaEvolucion();
 }
 
@@ -1139,15 +1188,24 @@ function cerrarEvolucion() {
 
 function cambiarVistaEvolucion(vista) {
     vistaEvolucion = vista;
-    document.getElementById('evo-tab-categoria')?.setAttribute('aria-selected', String(vista === 'categoria'));
-    document.getElementById('evo-tab-ritmo')?.setAttribute('aria-selected',     String(vista === 'ritmo'));
+    marcarVistaEvolucion();
+    // Las dos vistas de ritmo son las mismas que las del panel: elegir una
+    // en el modal deja el panel igual al cerrar.
+    if (vista === 'ritmo') cambiarVistaRitmo('dia');
+    if (vista === 'total') cambiarVistaRitmo('total');
     renderVistaEvolucion();
+}
+
+function marcarVistaEvolucion() {
+    document.getElementById('evo-tab-categoria')?.setAttribute('aria-selected', String(vistaEvolucion === 'categoria'));
+    document.getElementById('evo-tab-ritmo')?.setAttribute('aria-selected',     String(vistaEvolucion === 'ritmo'));
+    document.getElementById('evo-tab-total')?.setAttribute('aria-selected',     String(vistaEvolucion === 'total'));
 }
 
 function renderVistaEvolucion() {
     if (chartEvoModal) { chartEvoModal.destroy(); chartEvoModal = null; }
-    if (vistaEvolucion === 'ritmo') dibujarEvoRitmo();
-    else                            dibujarEvoCategorias();
+    if (vistaEvolucion === 'categoria') dibujarEvoCategorias();
+    else                                dibujarEvoRitmo();
 }
 
 // — Vista secundaria: el stack por categoría, en grande —
@@ -1211,15 +1269,21 @@ function dibujarEvoRitmo() {
         return;
     }
 
-    const encabezado = rh.enCurso
-        ? `Cuánto llevaba gastado cada ciclo a su día ${rh.dia} de ${rh.diasCiclo}, que es la altura en la que está ${formatearMes(rh.mesActivo)} hoy.`
-        : 'Consumo de cada ciclo completo.';
+    const v = ritmoEnVista(rh, vistaEvolucion === 'total' ? 'total' : 'dia');
+
+    const encabezado = v.completo
+        ? 'Consumo de cada mes completo.' + (rh.enCurso
+            ? ` ${formatearMes(rh.mesActivo)} va por el día ${rh.dia} de ${rh.diasCiclo}: su barra todavía crece.`
+            : '')
+        : rh.enCurso
+            ? `Cuánto llevaba gastado cada ciclo a su día ${rh.dia} de ${rh.diasCiclo}, que es la altura en la que está ${formatearMes(rh.mesActivo)} hoy.`
+            : 'Consumo de cada ciclo completo.';
 
     nota.textContent = `${encabezado} La línea punteada marca ${formatearMes(rh.mesActivo)}: ` +
-        `${formatARS(rh.base)}. Incluye las cuotas que factura cada ciclo; los créditos quedan afuera.`;
+        `${formatARS(v.base)}. Incluye las cuotas que factura cada ciclo; los créditos quedan afuera.`;
 
-    chartEvoModal = construirChartRitmo('grafico-evo-modal', rh, { compacto: false });
-    tablaRitmo(rh.meses);
+    chartEvoModal = construirChartRitmo('grafico-evo-modal', v, { compacto: false });
+    tablaRitmo(v.meses, v.completo);
 }
 
 // — Gemelos en tabla —
@@ -1236,7 +1300,7 @@ function tablaEvolucion(periodos, cats, valorDe) {
         </table>`;
 }
 
-function tablaRitmo(meses) {
+function tablaRitmo(meses, completo = false) {
     const filas = meses.map(m => {
         const variacion = m.esActivo ? '—'
             : m.pct === null ? 's/base'
@@ -1252,7 +1316,7 @@ function tablaRitmo(meses) {
     document.getElementById('evo-tabla-wrap').innerHTML = `
         <table class="tabla-elegante evo-tabla">
           <thead><tr>
-            <th>Mes</th><th class="num">Consumo al mismo día</th><th class="num">Variación de hoy</th>
+            <th>Mes</th><th class="num">${completo ? 'Consumo del mes' : 'Consumo al mismo día'}</th><th class="num">${completo ? 'Variación' : 'Variación de hoy'}</th>
           </tr></thead>
           <tbody>${filas}</tbody>
         </table>`;
@@ -1560,6 +1624,9 @@ function bindEventos() {
     document.getElementById('btn-cerrar-evolucion')?.addEventListener('click', cerrarEvolucion);
     document.getElementById('evo-tab-categoria')?.addEventListener('click', () => cambiarVistaEvolucion('categoria'));
     document.getElementById('evo-tab-ritmo')?.addEventListener('click',     () => cambiarVistaEvolucion('ritmo'));
+    document.getElementById('evo-tab-total')?.addEventListener('click',     () => cambiarVistaEvolucion('total'));
+    document.getElementById('evo-vista-dia')?.addEventListener('click',     () => cambiarVistaRitmo('dia'));
+    document.getElementById('evo-vista-total')?.addEventListener('click',   () => cambiarVistaRitmo('total'));
     document.getElementById('modal-evolucion')?.addEventListener('click', (e) => {
         if (e.target.id === 'modal-evolucion') cerrarEvolucion();
     });

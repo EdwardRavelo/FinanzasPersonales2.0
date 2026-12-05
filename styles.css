@@ -687,6 +687,15 @@ select option { background-color: var(--bg-surface); color: var(--text-main); }
   color: var(--bg-base);
   font-weight: 500;
 }
+/* El mismo conmutador dentro del título del bento "Ritmo por Ciclo": el
+   título va en mayúsculas espaciadas y no tiene que contagiar los botones. */
+.evo-vistas { flex-shrink: 0; }
+.evo-vistas .ritmo-modo {
+  padding: 4px 10px;
+  font-size: 10px;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
 .ritmo-select option { background-color: var(--bg-surface); color: var(--text-main); }
 
 .ritmo-detalle {

@@ -247,6 +247,10 @@
           <div class="bento-titulo">
             Ritmo por Ciclo
             <span class="bento-nota" id="evo-panel-nota"></span>
+            <div class="ritmo-modos evo-vistas" role="group" aria-label="Qué mide el gráfico">
+              <button type="button" class="ritmo-modo" id="evo-vista-dia" aria-pressed="true">Mismo día</button>
+              <button type="button" class="ritmo-modo" id="evo-vista-total" aria-pressed="false">Mes completo</button>
+            </div>
           </div>
           <div class="chart-container">
             <canvas id="grafico-evolucion"></canvas>
@@ -347,6 +351,9 @@
       <div class="evo-tabs" role="tablist" aria-label="Vista del gráfico">
         <button class="evo-tab" id="evo-tab-ritmo" role="tab" aria-selected="true">
           Ritmo a la misma altura
+        </button>
+        <button class="evo-tab" id="evo-tab-total" role="tab" aria-selected="false">
+          Mes completo
         </button>
         <button class="evo-tab" id="evo-tab-categoria" role="tab" aria-selected="false">
           Por categoría

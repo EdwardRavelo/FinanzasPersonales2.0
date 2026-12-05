@@ -485,8 +485,14 @@ const DB = (() => {
         // todos en el largo del activo dejaría afuera la última semana de
         // los de 35 días cuando el activo mide 28.
         // Se cachea por mes para no recalcular el calendario fila por fila.
-        const cortes = {};
-        const acum   = {};
+        // `completo` es la otra vista del gráfico: el consumo del mes entero,
+        // sin corte por fecha, con el mismo criterio que el KPI (totalARS)
+        // para que la barra cuadre con el número grande del mes. Sin el
+        // corte entran también los impuestos fechados el día del cierre que
+        // trae el PDF. El mes activo, si está abierto, va con lo que lleva.
+        const cortes   = {};
+        const acum     = {};
+        const completo = {};
 
         data.forEach(m => {
             const mes = m.mes_periodo;
@@ -496,12 +502,14 @@ const DB = (() => {
                     ? { inicio: Ciclos.rangoDe(c).desde,
                         corte:  enCurso ? Ciclos.corteDelCiclo(c, dia) : Ciclos.rangoDe(c).hasta }
                     : null;
-                acum[mes]   = 0;
+                acum[mes]     = 0;
+                completo[mes] = 0;
             }
             if (!cortes[mes]) return;
 
             const ars = m.monto_ars != null ? parseFloat(m.monto_ars) : 0;
             if (m.es_reintegro || ars < 0)    return;   // créditos afuera
+            completo[mes] += ars;
             // Cuotas arrastradas: enteras, sin corte (ver obtenerRitmo)
             if (!(m.cuota_actual > 1)) {
                 if (!m.fecha || m.fecha >= cortes[mes].corte) return;
@@ -510,7 +518,8 @@ const DB = (() => {
             acum[mes] += ars;
         });
 
-        const base = acum[mesActivo] || 0;
+        const base         = acum[mesActivo]     || 0;
+        const baseCompleto = completo[mesActivo] || 0;
 
         return {
             mesActivo,
@@ -525,7 +534,13 @@ const DB = (() => {
                 // Variación del mes activo CONTRA este: negativa = gastando menos.
                 delta:    base - acum[mes],
                 pct:      acum[mes] > 0 ? ((base - acum[mes]) / acum[mes]) * 100 : null,
+                // Lo mismo con cada ciclo entero
+                totalCompleto: completo[mes],
+                deltaCompleto: baseCompleto - completo[mes],
+                pctCompleto:   completo[mes] > 0
+                    ? ((baseCompleto - completo[mes]) / completo[mes]) * 100 : null,
             })),
+            baseCompleto,
         };
     }
 
