@@ -30,6 +30,31 @@ const DB = (() => {
     function getClient()   { return supabase; }
 
     // ----------------------------------------------------------------
+    // Todas las filas de una consulta, de a páginas.
+    //
+    // PostgREST devuelve como máximo 1000 filas por pedido y lo hace en
+    // silencio: sin error, la respuesta simplemente se corta. Las consultas
+    // que barren la historia entera (meses, evolución, ritmo histórico)
+    // ordenan por mes, así que al pasar las 1000 filas se perdían justo los
+    // meses más recientes — el gráfico de ritmo dejaba de mostrar el mes
+    // en curso o lo dibujaba con una parte de sus filas.
+    // `construir` arma la consulta de nuevo en cada página; tiene que traer
+    // un orden total (por eso el desempate por id) para que las páginas no
+    // se pisen ni salteen filas.
+    // ----------------------------------------------------------------
+    const TAM_PAGINA = 1000;
+
+    async function traerTodas(construir) {
+        const filas = [];
+        for (let desde = 0; ; desde += TAM_PAGINA) {
+            const { data, error } = await construir().range(desde, desde + TAM_PAGINA - 1);
+            if (error) throw error;
+            filas.push(...data);
+            if (data.length < TAM_PAGINA) return filas;
+        }
+    }
+
+    // ----------------------------------------------------------------
     // AUTH — Magic Link
     // ----------------------------------------------------------------
     async function loginConGoogle() {
@@ -70,13 +95,12 @@ const DB = (() => {
     // MESES DISPONIBLES
     // ----------------------------------------------------------------
     async function obtenerMeses() {
-        const { data, error } = await supabase
+        const data = await traerTodas(() => supabase
             .from('movimientos')
             .select('mes_periodo')
             .eq('user_id', userId)
-            .order('mes_periodo', { ascending: false });
-
-        if (error) throw error;
+            .order('mes_periodo', { ascending: false })
+            .order('id',          { ascending: true }));
 
         // Deduplicar
         const unicos = [...new Set(data.map(r => r.mes_periodo))];
@@ -200,16 +224,15 @@ const DB = (() => {
     // Total por mes de todos los meses disponibles
     // ----------------------------------------------------------------
     async function obtenerEvolucion() {
-        const { data, error } = await supabase
+        const data = await traerTodas(() => supabase
             .from('movimientos')
             .select('mes_periodo, monto_ars, categoria')
             .eq('user_id', userId)
             .eq('es_reintegro', false)
             .not('monto_ars', 'is', null)
             .gt('monto_ars', 0)
-            .order('mes_periodo', { ascending: true });
-
-        if (error) throw error;
+            .order('mes_periodo', { ascending: true })
+            .order('id',          { ascending: true }));
 
         // Agrupa: { '2026-03': { 'Supermercado': 70000, 'Comida': 30000, ... } }
         const datos = {};
@@ -450,13 +473,12 @@ const DB = (() => {
         const largo   = Ciclos.diasDelCiclo(cierreActivo);
         const enCurso = dia < largo;
 
-        const { data, error } = await supabase
+        const data = await traerTodas(() => supabase
             .from('movimientos')
             .select('mes_periodo, fecha, monto_ars, es_reintegro, cuota_actual')
             .eq('user_id', userId)
-            .order('mes_periodo', { ascending: true });
-
-        if (error) throw error;
+            .order('mes_periodo', { ascending: true })
+            .order('id',          { ascending: true }));
 
         // Cada ciclo tiene su propio corte, `dia` días después de su inicio.
         // Con el mes activo cerrado se comparan ciclos completos: cortar

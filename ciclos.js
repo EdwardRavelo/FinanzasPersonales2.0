@@ -3,12 +3,19 @@
 //
 // El resumen NO cierra por mes calendario ni cada 28 días fijos: cierra
 // UNA vez por mes, siempre un jueves — el primer jueves a partir del
-// día 27 de ese mes. Los cierres confirmados por el banco:
+// día 26 de ese mes. Los cierres confirmados por el banco:
 //
-//     resumen de junio        02-Jul-26   (el 27-Jun fue sábado)
-//     resumen de julio        30-Jul-26   (el 27-Jul fue lunes)
-//     resumen de agosto       27-Ago-26   (el 27-Ago fue jueves)
-//     resumen de septiembre   01-Oct-26   (el 27-Sep fue domingo)
+//     resumen de junio        02-Jul-26   (el 26-Jun fue viernes)
+//     resumen de julio        30-Jul-26   (el 26-Jul fue domingo)
+//     resumen de agosto       27-Ago-26   (el 26-Ago fue miércoles)
+//     resumen de septiembre   01-Oct-26   (el 26-Sep fue sábado)
+//     resumen de octubre      29-Oct-26   (el 26-Oct fue lunes)
+//     resumen de noviembre    26-Nov-26   (el 26-Nov fue jueves)
+//
+// Hasta diciembre de 2026 la regla decía "a partir del 27": los cuatro
+// primeros cierres no distinguían entre 26 y 27, y noviembre lo desmintió —
+// con 27 el cierre caía el 03-Dic, una semana tarde. 26 es el único umbral
+// que reproduce los seis cierres.
 //
 // Los ciclos duran 28 o 35 días. Durante un tiempo se supuso una
 // cadencia fija de 28 (los tres primeros la cumplían) y el calendario
@@ -38,7 +45,7 @@ const Ciclos = (() => {
 
     const MS_DIA = 86400000;
 
-    const DIA_REFERENCIA = 27;   // el cierre es el primer jueves >= este día
+    const DIA_REFERENCIA = 26;   // el cierre es el primer jueves >= este día
     const JUEVES         = 4;    // getUTCDay()
 
     // mes del resumen → fecha de cierre, tal como la imprime el banco
@@ -48,6 +55,7 @@ const Ciclos = (() => {
         '2026-08': '2026-08-27',
         '2026-09': '2026-10-01',
         '2026-10': '2026-10-29',   // PRÓXIMO CIERRE del resumen de septiembre
+        '2026-11': '2026-11-26',
     };
 
     // ----------------------------------------------------------------
@@ -93,7 +101,7 @@ const Ciclos = (() => {
 
     // ----------------------------------------------------------------
     // mes_periodo de una fecha: el resumen cuyo ciclo la contiene.
-    // El cierre de un mes cae entre su día 27 y el 2 del siguiente, así
+    // El cierre de un mes cae entre su día 26 y el 2 del siguiente, así
     // que alcanza con mirar el mes de la fecha y sus dos vecinos.
     // ----------------------------------------------------------------
     function periodoDe(fecha) {
